@@ -5,32 +5,48 @@ Pipeline
   1. blind noise variance from the taps beyond the CP            (no SNR prior)
   2. pilot cross-validation probe -> interpolation error eps_int  (new)
   3. shrinkage floor eps = k*gamma/(gamma+1), gamma = eps_int/sigma^2
-     (when interpolation error dominates, shrinkage is pointless and the
-      estimator degrades gracefully to LS instead of injecting bias)
+     (when interpolation error dominates, shrinkage has nothing to give and the
+      estimator returns to the CP-window estimate, which is the strongest
+      structured baseline, instead of injecting bias)
   4. |h|^2 smoothed over neighbouring coarse taps -> lower-variance p_hat
-  5. per-tap Wiener shrinkage, then interpolate to the full band
+  5. per-tap Wiener shrinkage inside the CP window, hard zero outside it,
+     then interpolate to the full band
+
+Step 5 is what makes the rule safe: the estimator spans [Wiener inside the CP
+window, CP-window truncation], so eps = 1 reproduces DFT-LS exactly and no
+setting of eps can put it below that baseline.  Shrinking toward the
+unstructured LS estimate, as the first version of this file did, has no such
+floor and is why the high-SNR points used to collapse.
 
 Everything above uses only the received pilots and the known CP length.
 """
 import numpy as np
+
+from ofdm_link import cp_taps
 
 
 def blind_noise_var(Hp, cp_len, n_sub, robust=True):
     """Noise variance from the coarse taps that lie beyond the CP.
 
     The MEAN is biased by sinc leakage of long-delay paths, which is fatal at
-    high SNR: measured 40x over-estimation on ETU at 30 dB (signal leakage sits
+    high SNR: measured about 42x over-estimation on ETU at 30 dB (signal leakage sits
     far above the noise floor there).  For complex Gaussian noise |h|^2 is
     exponential, whose median is sigma^2 * ln 2, so the median gives an unbiased
     and outlier-robust estimate.
+
+    A grid coarse enough to hold the whole CP in fewer taps exposes no
+    noise-only tap at all; that case is rejected rather than patched with a
+    fallback window that would average signal into the floor.
     """
     n_p = Hp.size
-    ratio = n_sub / n_p
-    win_cp = max(1, int(np.ceil(cp_len / ratio)))
+    win_cp = cp_taps(n_p, cp_len)
     h = np.fft.ifft(Hp)
     tail = np.abs(h[win_cp:]) ** 2
     if tail.size < 8:
-        tail = np.abs(h[len(h) // 2:]) ** 2
+        raise ValueError(
+            "pilot grid too coarse: n_p=%d taps, CP window %d, only %d taps "
+            "outside the window.  The estimator needs n_p > n_cp." %
+            (n_p, win_cp, tail.size))
     if robust:
         est = np.median(tail) / np.log(2.0)
     else:
@@ -89,7 +105,9 @@ def atsd_estimate(Hp, idx_p, n_sub, cp_len, smooth=7, k_eps=0.95,
     if smooth and smooth > 1:
         v = np.convolve(v, np.ones(smooth) / smooth, mode="same")
     p_hat = np.maximum(v - a, 0.0)
-    coef = eps + (1.0 - eps) * (p_hat / (p_hat + a))
+    window = np.zeros(h.size)
+    window[:win_cp] = 1.0
+    coef = window * (eps + (1.0 - eps) * (p_hat / (p_hat + a)))
     H_den = np.fft.fft(h * coef)
 
     k = np.arange(n_sub)

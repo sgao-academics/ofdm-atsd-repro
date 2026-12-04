@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Check that the interpreter satisfies the requirements.
+"""Environment guard for this simulation package.
 
-The dependency surface is a single package, so a version mismatch is the only
-thing that can silently move the numbers. Run this before any experiment.
+The project borrows an existing conda environment instead of installing its own.
+This is fine because the dependency surface is tiny (numpy / scipy.linalg /
+matplotlib, no CUDA, no compiled extensions of our own), but the exact versions
+must be pinned so that anyone re-running the package reproduces the same curves.
+
+Run this before any experiment, and quote its output in the replication README.
 """
 import sys
 
-REQUIRED = {"numpy": (1, 24)}
+REQUIRED = {"numpy": (1, 24), "scipy": (1, 10), "matplotlib": (3, 6)}
 
 
 def vtuple(s):

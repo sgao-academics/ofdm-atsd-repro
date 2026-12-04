@@ -11,7 +11,7 @@ import sys, os, json
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common_paths import RESULTS as CSV   # repo-relative results/
+from common_paths import RESULTS
 from ofdm_link import (make_pdp, draw_channel, pilot_mask, interp_full_band,
                        dft_ls_pilot, qpsk_symbols, qpsk_slice)
 from atsd import atsd_estimate
@@ -64,7 +64,7 @@ def main():
             print(f"{snr:>4} | " + " | ".join(
                 f"{r[m]['ber']:.3e}({r[m]['errors']:>5d})" for m in METHODS))
         out[ch] = ch_out
-    p = os.path.join(CSV, "run20_ber_fine.json")
+    p = os.path.join(RESULTS, "run20_ber_fine.json")
     with open(p, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
     print("saved", p)

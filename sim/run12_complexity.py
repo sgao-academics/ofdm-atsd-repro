@@ -18,7 +18,7 @@ import sys, os, time, json
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common_paths import RESULTS   # repo-relative results/
+from common_paths import RESULTS
 from ofdm_link import (make_pdp, draw_channel, pilot_mask, interp_full_band,
                        dft_ls_pilot, lmmse, qpsk_symbols, channel_basis)
 from atsd import atsd_estimate
@@ -68,7 +68,7 @@ def measured(D, L, n_rep=300):
 def main():
     L = 7
     rows = []
-    for D in (3, 6, 12):
+    for D in (2, 3, 4, 6):
         a = analytic(D, L)
         m = measured(D, L)
         rows.append({"D": D, "analytic": a, "measured_ms": m})

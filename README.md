@@ -1,24 +1,43 @@
-# Adaptive Tap-Shrinkage DFT channel estimation
+# Inside the CP window: per-tap shrinkage for statistics-free OFDM channel estimation
 
 Reference implementation and simulation data for a pilot-aided OFDM channel
 estimator that decides, from the received pilots alone, how much of each
 delay-domain tap to keep.
 
-The estimator is a two-stage extension of DFT-LS:
+The truncation window of DFT-LS is **kept**; only the weights inside it are
+changed. The window is dimensioned for the worst delay spread the standard
+permits, so on a shorter channel it keeps every tap that carries energy and
+every tap that carries none. What it costs is therefore a fixed fraction of the
+noise, `nu / n_p`, and the loss is taken at every operating point rather than
+appearing as a high-SNR floor. The estimator replaces the binary keep/discard
+decision inside the window with a per-tap Wiener weight whose two inputs are
+measured from the pilots:
 
-1. **Blind noise variance.** The coarse delay-domain taps beyond the cyclic
-   prefix contain noise only, so their *median* (not their mean) gives an
-   unbiased estimate of `sigma^2` without an SNR prior and without extra
-   pilots. The mean is biased upward by sinc leakage of long-delay paths and
-   over-estimates `sigma^2` by about 42x on ETU at 30 dB.
+1. **Blind noise variance.** With the window at the CP, the coarse taps beyond
+   it contain noise only, and their *median* (rescaled by `ln 2`) gives
+   `sigma^2` without an SNR prior and without extra pilots. The median is
+   unbiased here; it is used rather than the sample mean because it stays usable
+   if the window is not at the CP or the channel reaches the end of the prefix,
+   where leakage contaminates the tail. On the configurations of the manuscript
+   the two statistics agree to 0.01 dB, so the robustness costs nothing.
 2. **Interpolation-error probe.** A cross-validation step interpolates the even
    pilots onto the odd ones, which measures the interpolation error that no
-   amount of tap shrinkage can remove. When that error dominates, the shrinkage
-   floor is raised so that the estimator degrades gracefully towards LS instead
-   of injecting bias.
+   amount of tap shrinkage can remove. Its ratio to the noise variance sets a
+   floor on the shrinkage; the weights are confined to `[eps, 1]` and `eps = 1`
+   reproduces the CP window exactly, so the estimator spans the interval between
+   the Wiener weight and the window and cannot fall below the window.
 
 Between them sits a per-tap Wiener shrinkage with `|h|^2` smoothed over
 neighbouring coarse taps.
+
+## Two structural facts the code depends on
+
+- One coarse tap is **one sample period**: the pilot-domain IDFT peaks at the
+  tap equal to the path delay, so `nu = min(N_cp, n_p)`. The CP is a maximum of
+  the MSE curve, not merely an upper bound on the support (`run24`).
+- Because the noise reference is the tail beyond the CP, the method requires
+  `n_p > N_cp`, i.e. `D < N / N_cp = 8` for this system. At `D = 8` the tail is
+  empty and there is no noise estimate; `D = 7` leaves 19 taps (`run24`).
 
 ## Contents
 
@@ -34,6 +53,17 @@ neighbouring coarse taps.
 plotting script. Figures are reproducible from `results/` alone; this
 repository ships the data layer, not the typesetting layer. Third-party
 article PDFs are not redistributed — `refs/REFERENCES.md` gives DOIs instead.
+
+## A note on the window definition
+
+Commits before 2026-12-04 used the decimated length
+`nu = ceil(N_cp * n_p / N) = 43` for the truncation. That is wrong: the
+`n_p`-point transform of the pilot grid has **one tap per sample period**, so the
+window is `min(N_cp, n_p) = 128`, and 43 taps amount to 2.8 us of delay against a
+CP of 8.3 us. Two scripts here settle it — `run23` compares the pilot-domain
+truncation against the textbook `N`-point IDFT truncated to `N_cp` samples, and
+`run24` sweeps `nu` and finds the MSE minimum at 128 on all three channels. Every
+file in `results/` reflects the corrected window.
 
 ## Requirements
 
@@ -60,28 +90,31 @@ live anywhere.
 
 | script | result file | establishes |
 |:--|:--|:--|
-| `run01_baseline.py` | `run01_baseline_EPA_D3.json` | Sanity floor: LS tracks `-SNR - 2.5 dB`, DFT-LS hits a high-SNR floor, ATSD tracks its oracle-variance variant, LMMSE bounds both |
+| `run01_baseline.py` | `run01_baseline_EPA_D3.json` | Sanity floor: LS tracks `-SNR - 2.5 dB`, ATSD tracks its oracle-variance variant, LMMSE bounds both |
 | `run03_variants.py` | `run03_variants_EPA.json` | Hard-window vs soft-shrinkage variants of the same tap rule |
 | `run04_smooth_across_channels.py` | `run04_smooth_channels.json` | Optimal smoothing length per channel profile |
 | `run05_eps_by_channel.py` | `run05_eps_channels.json` | The shrinkage floor as a function of the interpolation-limited regime |
 | `run06_interp_error_probe.py` | `run06_interp_probe.json` | Accuracy of the cross-validation probe against the true interpolation error |
-| `run07_full_compare.py` | `run07_full_compare.json` | Main MSE comparison, all channels, all SNRs |
+| `run07_full_compare.py` | `run07_full_compare.json` | Main MSE comparison, all channels, all SNRs, `D = 3` |
 | `run09_ber.py` | `run09_ber.json` | BER at the detector output, same configurations |
-| `run11_pilot_spacing.py` | `run11_pilot_spacing.json` | Sensitivity to pilot spacing `D` |
+| `run11_pilot_spacing.py` | `run11_pilot_spacing.json` | Sensitivity to pilot spacing `D = 2, 3, 4, 6` |
 | `run12_complexity.py` | `run12_complexity.json` | Operation counts per symbol, against LMMSE |
-| `run13_ablation.py` | `run13_ablation.json` | Leave-one-module-out ablation |
-| `run14_eps_necessity.py` | `run14_eps_necessity.json` | Ablation of the shrinkage floor itself |
+| `run13_ablation.py` | `run13_ablation.json` | Leave-one-module-out ablation, including the floor |
 | `run15_smoothing_edge.py` | `run15_smoothing_edge.json` | Cost of the boundary convention in the tap smoothing |
-| `run16_noise_bias.py` | `run16_noise_bias.json` | Mean-vs-median bias of the blind variance estimate |
+| `run16_noise_bias.py` | `run16_noise_bias.json` | Mean-vs-median bias of the blind variance estimate, with the window at the CP |
 | `run17_implementable.py` | `run17_implementable.json` | Head-to-head against the two estimators that need no more information than ATSD: an LMMSE fed a profile estimated from the pilots, and a threshold rule on the same taps (fixed `kappa`, and `kappa` tuned per SNR) |
 | `run18_multiseed.py` | `run18_multiseed.json` | Repeatability: ten seeds for the nine 30 dB configurations, with the floor kept and removed |
 | `run19_sensitivity.py` | `run19_sensitivity.json` | Sweeps of the smoothing length and of `k_eps` |
 | `run20_ber_fine.py` | `run20_ber_fine.json` | BER on a 1 dB grid through the waterfall, with raw error counts |
+| `run21_multiseed_grid.py` | `run21_multiseed_grid.json` | The full grid at ten seeds: 12 channel/spacing combinations x 4 SNRs x 10 realisations, the basis of the repeatability table |
+| `run22b_cp_clean.py` | `run22b_cp_clean.json` | Estimator CP sensitivity with the channel FIR held fixed, so the arms see the same channel |
+| `run23_canonical_grid.py` | `run23_canonical_grid.json` | The textbook check: `N`-point IDFT truncated to CP samples vs pilot-domain truncation to `nu` taps, which is what identifies one tap as one sample |
+| `run24_cp_window.py` | `run24_cp_window.json` | Where the window belongs (sweep of `nu`), the pilot-spacing envelope, and the cost of a misreported CP |
 
 ## Conventions shared by every experiment
 
 - `N = 1024` subcarriers, `CP = 128`, subcarrier spacing `15 kHz`, QPSK.
-- Pilot spacing `D = 3` unless a script varies it (`n_p = 342`, `g = N/n_p = 2.994`).
+- Pilot spacing `D = 3` unless a script varies it (`n_p = 342`).
 - Signal power normalised to unity, so `sigma^2 = 10^(-SNR/10)`.
 - `MSE` and `BER` are evaluated on the `N - n_p = 682` **data** subcarriers
   only. The pilot positions, where the estimate is exact by construction,
@@ -96,27 +129,29 @@ live anywhere.
 
 ## Verification status
 
-All seventeen scripts were re-run from a clean clone inside this repository and
-their output compared field-by-field against the shipped JSON: **fifteen files
-reproduce with every value identical**. Compare values rather than bytes:
-`.gitattributes` normalises line endings to LF, so a Windows run and a clone
-differ in carriage returns while agreeing on every number.
+All twenty scripts were re-run from inside this repository and their output
+compared field-by-field against the shipped JSON:
 
-Two files carry a wall-clock field that cannot reproduce on other hardware:
-`run12_complexity.json` holds `measured_ms` beside its closed-form `analytic`
-count, and `run17_implementable.json` records the seconds each SNR point took
-as `_sec`. In both files every algorithmic number reproduces exactly and only
-the timing differs; the manuscript quotes the `analytic` counts and never a
-wall clock. `run17`'s consistency check re-derives the four estimators of
-`run07` from the same seeds and prints the maximum deviation, which is zero.
+| file | result |
+|:--|:--|
+| 17 of 20 | every value identical |
+| `run12_complexity.json` | `analytic` identical; only `measured_ms` (wall clock) differs |
+| `run17_implementable.json` | identical except `_sec` (wall clock) and a few `LMMSE-est` entries that differ in the 14th–15th significant digit (<1e-13 relative, BLAS summation order) |
+| `run18_multiseed.json` | same as above: `_sec`-free, but the `LMMSE-est` means differ in the 13th digit |
+
+Compare values rather than bytes: `.gitattributes` normalises line endings to LF,
+so a Windows run and a clone differ in carriage returns while agreeing on every
+number. No shipped file quotes a wall clock; the manuscript uses the `analytic`
+counts of `run12` only.
 
 ## Citation
 
 If you use this code or these results, please cite the repository:
 
-> Gao, S. (2026). *Adaptive tap-shrinkage DFT channel estimation for OFDM:
-> reference simulator, experiments and simulation results* [Computer software].
-> GitHub. https://github.com/sgao-academics/ofdm-atsd-repro
+> Gao, S. (2026). *Inside the CP window: per-tap shrinkage for statistics-free
+> OFDM channel estimation — reference simulator, experiments and simulation
+> results* [Computer software]. GitHub.
+> https://github.com/sgao-academics/ofdm-atsd-repro
 
 Author ORCID: [0009-0004-5641-3581](https://orcid.org/0009-0004-5641-3581).
 No archival DOI has been minted yet; the URL above is the identifier to quote.

@@ -13,13 +13,14 @@ import sys, os, json, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common_paths import RESULTS
 from ofdm_link import (make_pdp, draw_channel, pilot_mask, interp_full_band,
                        dft_ls_pilot, channel_basis, qpsk_symbols)
 from atsd import atsd_estimate
 from run17_implementable import est_pdp_from_pilots, lmmse_basis
 
 N, CP, df = 1024, 128, 15e3
-from common_paths import RESULTS as CSV   # repo-relative results/
+CSV = RESULTS
 BASE = 20261129
 NSEEDS = 10
 
@@ -61,7 +62,7 @@ def one(rng, ch, D, snr, n_sym):
 
 
 def main():
-    cfgs = [(ch, D, 30) for ch in ("EPA", "EVA", "ETU") for D in (3, 6, 12)]
+    cfgs = [(ch, D, 30) for ch in ("EPA", "EVA", "ETU") for D in (3, 6)]
     cfgs.append(("EVA", 3, 15))
     out = {}
     t0 = time.time()

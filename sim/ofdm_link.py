@@ -108,17 +108,27 @@ def dft_ls(H_int, win_len, n_sub):
     return np.fft.fft(h)
 
 
+def cp_taps(n_p, cp_len):
+    """Number of pilot-domain taps that carry the cyclic prefix.
+
+    One pilot-domain tap is ONE sample period.  Pilot k sits at subcarrier
+    k*D with D = n_sub/n_p, so H(kD) = sum_i a_i exp(-j2*pi*k*D*df*tau_i) and
+    tau_i = u_i/(n_sub*df) gives exp(-j2*pi*k*u_i/n_p): the IDFT of the pilot
+    vector peaks at tap index u_i, i.e. at the delay measured in samples.
+    The window is therefore the CP itself, capped by the number of taps the
+    pilot grid provides.  When n_p <= cp_len the grid is too coarse to hold
+    the CP and the window covers every tap.
+    """
+    return int(min(n_p, cp_len))
+
+
 def dft_ls_pilot(Hp, idx_p, n_sub, cp_len):
     """Standard pilot-domain DFT-LS (denoise first, then interpolate).
 
-    Hp has n_p uniformly spaced pilots, so the IDFT lives on a grid of
-    n_sub/n_p (approximately) sampling periods; the CP maps to
-    ceil(cp_len / (n_sub / n_p)) taps on that coarse grid.
+    Truncate the pilot-domain taps at the cyclic prefix, then interpolate.
     """
     n_p = Hp.size
-    ratio = n_sub / n_p
-    win = int(np.ceil(cp_len / ratio))
-    win = max(1, min(win, n_p))
+    win = cp_taps(n_p, cp_len)
     h = np.fft.ifft(Hp)
     h[win:] = 0.0
     Hp_den = np.fft.fft(h)
@@ -157,16 +167,18 @@ def lmmse(H_int, delays, powers, noise_var, df, n_sub, cp_len=None):
 def blind_noise_var(Hp, cp_len, n_sub):
     """Blind noise-variance estimate from the taps beyond the CP.
 
-    On the pilot grid the noise is white, so the coarse taps beyond
-    ceil(cp_len/ratio) contain noise only.  No SNR prior, no extra pilots.
+    On the pilot grid the noise is white, so the coarse taps beyond the CP
+    contain noise only.  No SNR prior, no extra pilots.
     """
     n_p = Hp.size
-    ratio = n_sub / n_p
-    win_cp = max(1, int(np.ceil(cp_len / ratio)))
+    win_cp = cp_taps(n_p, cp_len)
     h = np.fft.ifft(Hp)
     tail = h[win_cp:]
     if tail.size < 8:
-        tail = h[len(h) // 2:]
+        raise ValueError(
+            "pilot grid too coarse: n_p=%d taps, CP window %d, only %d taps "
+            "outside the window.  The estimator needs n_p > n_cp, i.e. a "
+            "pilot spacing finer than n_sub/n_cp." % (n_p, win_cp, tail.size))
     return float(np.mean(np.abs(tail) ** 2) * n_p), win_cp
 
 

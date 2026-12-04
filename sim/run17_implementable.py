@@ -9,11 +9,14 @@ Two baselines were missing from the comparison set:
                     it answers whether the freedom from statistics costs
                     anything measurable.
   2. TH-fixed / TH-tuned -- threshold-based DFT denoising, the closest
-                    relative of the shrinkage rule: keep the coarse tap if
-                    its energy exceeds kappa * a, discard it otherwise.
-                    TH-fixed uses one kappa everywhere; TH-tuned takes the
-                    best kappa per SNR, which is an upper bound on the
-                    family (it is oracle in the SNR, ATSD is not).
+                    relative of the shrinkage rule: keep the tap if its energy
+                    exceeds kappa * a AND it lies inside the CP window, discard
+                    it otherwise.  The rule gets the same CP knowledge as the
+                    proposed estimator, so the comparison isolates hard
+                    keep-or-kill from soft weighting.  TH-fixed uses one kappa
+                    everywhere; TH-tuned takes the best kappa per SNR, which is
+                    an upper bound on the family (it is oracle in the SNR,
+                    ATSD is not).
 
 The four methods of run07_full_compare are recomputed here with the same
 seeds and the same call order, and the result is checked against that file
@@ -23,12 +26,13 @@ import sys, os, json, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common_paths import RESULTS
 from ofdm_link import (make_pdp, draw_channel, pilot_mask, interp_full_band,
-                       dft_ls_pilot, channel_basis, qpsk_symbols)
+                       dft_ls_pilot, channel_basis, qpsk_symbols, cp_taps)
 from atsd import atsd_estimate, blind_noise_var
 
 N, CP, D, df = 1024, 128, 3, 15e3
-from common_paths import RESULTS as CSV   # repo-relative results/
+CSV = RESULTS
 
 KAPPAS = [0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0]
 KAPPA_FIXED = 3.0
@@ -37,25 +41,21 @@ KAPPA_FIXED = 3.0
 def est_pdp_from_pilots(Hp, cplen, nsub, smooth=7):
     """Power delay profile on the 1-sample grid, estimated from the pilots.
 
-    The pilot-domain IDFT gives n_p coarse taps spaced g = N/n_p samples
-    apart.  Their energies are smoothed and debiased with the same median
-    noise estimate that ATSD uses, then spread uniformly over the g fine taps
-    that each coarse tap aggregates.  Crude by construction -- that is the
-    point: it is what a receiver can actually build.
+    One pilot-domain tap is one sample, so the tap energies are already a PDP
+    on the grid the LMMSE basis uses: smooth them, subtract the median noise
+    estimate, and zero the taps outside the CP.  Crude by construction -- that
+    is the point: it is what a receiver can actually build.
     """
     n_p = Hp.size
-    s2, _ = blind_noise_var(Hp, cplen, nsub, robust=True)
+    s2, win_cp = blind_noise_var(Hp, cplen, nsub, robust=True)
     a = s2 / n_p
     v = np.abs(np.fft.ifft(Hp)) ** 2
     v = np.convolve(v, np.ones(smooth) / smooth, mode="same")
     p_c = np.maximum(v - a, 0.0)
 
-    g = nsub / n_p
-    p_f = np.zeros(nsub)
-    for m in range(n_p):
-        lo = int(round(m * g))
-        hi = max(int(round((m + 1) * g)), lo + 1)
-        p_f[lo:hi] = p_c[m] / (hi - lo)
+    p_f = np.zeros(cplen)
+    m = min(n_p, cplen, win_cp)
+    p_f[:m] = p_c[:m]
     return p_f, s2
 
 
@@ -99,20 +99,21 @@ def run(rng, ch, snr, n_sym):
         a_c = s2_hat / Hp.size
         h = np.fft.ifft(Hp)
         en = np.abs(h) ** 2
+        inside = np.arange(h.size) < cp_taps(h.size, CP)
 
         est = {
             "LS": H_int,
             "DFT-LS": dft_ls_pilot(Hp, idx_p, N, CP)[0],
             "ATSD": H_ad,
             "LMMSE": None,           # filled below (needs the true PDP)
-            "LMMSE-est": lmmse_basis(H_int, A_int, p_f[:CP], s2_hat),
+            "LMMSE-est": lmmse_basis(H_int, A_int, p_f, s2_hat),
             "TH-fixed": interp_full_band(
-                np.fft.fft(h * (en > KAPPA_FIXED * a_c)), idx_p, N),
+                np.fft.fft(h * (inside & (en > KAPPA_FIXED * a_c))), idx_p, N),
         }
         est["LMMSE"] = _oracle_lmmse(H_int, delays, powers, s2)
         for k in KAPPAS:
             est[f"TH{k:g}"] = interp_full_band(
-                np.fft.fft(h * (en > k * a_c)), idx_p, N)
+                np.fft.fft(h * (inside & (en > k * a_c))), idx_p, N)
 
         for m, He in est.items():
             se[m] += np.sum(np.abs(He[data] - H[data]) ** 2)

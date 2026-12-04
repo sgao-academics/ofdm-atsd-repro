@@ -5,7 +5,8 @@ Split the pilots into even/odd sets, interpolate from one set onto the other,
 and compare.  The cross-validation error contains two noise terms plus the
 interpolation error, so
 
-    eps_int ~= e_cv - 2*sigma^2
+    eps_int ~= e_cv - 1.5*sigma^2   (midpoint interpolation: see atsd.py)
+    and the estimator subtracts 2*sigma^2, a margin against the sampling noise
 
 If eps_int/sigma^2 tracks the optimal shrinkage floor eps_opt found in run05,
 this ratio can drive the adaptation with no prior knowledge of the channel.
@@ -14,7 +15,7 @@ import sys, os, json
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common_paths import RESULTS   # repo-relative results/
+from common_paths import RESULTS
 from ofdm_link import (make_pdp, draw_channel, pilot_mask, interp_full_band,
                        blind_noise_var, qpsk_symbols)
 

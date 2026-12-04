@@ -13,30 +13,25 @@ import sys, os, json, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common_paths import RESULTS
 from ofdm_link import (make_pdp, draw_channel, pilot_mask, interp_full_band,
                        qpsk_symbols)
 from atsd import atsd_estimate, blind_noise_var, interp_error_probe
 
 N, CP, df = 1024, 128, 15e3
-from common_paths import RESULTS as CSV   # repo-relative results/
+CSV = RESULTS
 SMOOTHS = [1, 3, 5, 7, 9, 13, 19]
 KEPS = [0.70, 0.80, 0.90, 0.95, 1.00]
 
 
 def atsd_fixed(Hp, idx_p, nsub, cplen, smooth):
-    """Full pipeline (median variance + probe + eps) at a given smoothing length."""
-    s2, _ = blind_noise_var(Hp, cplen, nsub, robust=True)
-    eps_int = interp_error_probe(Hp, idx_p, nsub, s2)
-    gam = eps_int / max(s2, 1e-30)
-    eps = min(0.95, 0.95 * gam / (gam + 1.0))
-    h = np.fft.ifft(Hp)
-    a = s2 / Hp.size
-    v = np.abs(h) ** 2
-    if smooth > 1:
-        v = np.convolve(v, np.ones(smooth) / smooth, mode="same")
-    p_hat = np.maximum(v - a, 0.0)
-    coef = eps + (1.0 - eps) * (p_hat / (p_hat + a))
-    return interp_full_band(np.fft.fft(h * coef), idx_p, nsub)
+    """Full pipeline at a given smoothing length.
+
+    Calls the library so the sweep cannot drift from the estimator it is
+    sweeping: an earlier private copy of this pipeline omitted the CP window
+    and reported a different optimum.
+    """
+    return atsd_estimate(Hp, idx_p, nsub, cplen, smooth=smooth)
 
 
 def run(rng, ch, D, snr, n_sym, which):
@@ -86,7 +81,7 @@ def main():
               + f"  [{time.time()-t0:.0f}s]")
 
     print("\n== B. k_eps sweep at 30 dB")
-    for D in (3, 12):
+    for D in (3, 6):
         for ch in ("EPA", "EVA", "ETU"):
             rng = np.random.default_rng(20261129 + 30)
             r = run(rng, ch, D, 30, 300, "keps")

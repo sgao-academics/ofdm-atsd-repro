@@ -18,7 +18,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common_paths import RESULTS   # repo-relative results/
+from common_paths import RESULTS
 from ofdm_link import make_pdp, draw_channel, pilot_mask, qpsk_symbols
 from atsd import blind_noise_var, interp_error_probe
 
