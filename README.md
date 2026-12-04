@@ -103,6 +103,17 @@ cannot reproduce on other hardware — it is reported only to show the ordering
 of the four estimators, never to claim a speed-up. The manuscript quotes the
 `analytic` counts.
 
+## Citation
+
+If you use this code or these results, please cite the repository:
+
+> Gao, S. (2026). *Adaptive tap-shrinkage DFT channel estimation for OFDM:
+> reference simulator, experiments and simulation results* [Computer software].
+> GitHub. https://github.com/sgao-academics/ofdm-atsd-repro
+
+Author ORCID: [0009-0004-5641-3581](https://orcid.org/0009-0004-5641-3581).
+No archival DOI has been minted yet; the URL above is the identifier to quote.
+
 ## Licence
 
 Code under the MIT licence (`LICENSE`); the JSON files under CC BY 4.0.
