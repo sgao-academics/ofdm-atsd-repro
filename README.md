@@ -97,8 +97,10 @@ live anywhere.
 ## Verification status
 
 All seventeen scripts were re-run from a clean clone inside this repository and
-their output compared value-by-value against the shipped JSON: **fifteen files
-reproduce bit-identically**.
+their output compared field-by-field against the shipped JSON: **fifteen files
+reproduce with every value identical**. Compare values rather than bytes:
+`.gitattributes` normalises line endings to LF, so a Windows run and a clone
+differ in carriage returns while agreeing on every number.
 
 Two files carry a wall-clock field that cannot reproduce on other hardware:
 `run12_complexity.json` holds `measured_ms` beside its closed-form `analytic`
