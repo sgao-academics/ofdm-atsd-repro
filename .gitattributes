@@ -1,0 +1,6 @@
+# Keep the working tree identical on every platform: the JSON files are compared
+# value-by-value against the shipped results, so line-ending churn would be noise.
+* text=auto eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.md text eol=lf

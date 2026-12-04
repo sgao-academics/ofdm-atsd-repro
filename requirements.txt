@@ -1,0 +1,2 @@
+# Only dependency of the shipped experiments
+numpy>=1.24
