@@ -73,6 +73,10 @@ live anywhere.
 | `run14_eps_necessity.py` | `run14_eps_necessity.json` | Ablation of the shrinkage floor itself |
 | `run15_smoothing_edge.py` | `run15_smoothing_edge.json` | Cost of the boundary convention in the tap smoothing |
 | `run16_noise_bias.py` | `run16_noise_bias.json` | Mean-vs-median bias of the blind variance estimate |
+| `run17_implementable.py` | `run17_implementable.json` | Head-to-head against the two estimators that need no more information than ATSD: an LMMSE fed a profile estimated from the pilots, and a threshold rule on the same taps (fixed `kappa`, and `kappa` tuned per SNR) |
+| `run18_multiseed.py` | `run18_multiseed.json` | Repeatability: ten seeds for the nine 30 dB configurations, with the floor kept and removed |
+| `run19_sensitivity.py` | `run19_sensitivity.json` | Sweeps of the smoothing length and of `k_eps` |
+| `run20_ber_fine.py` | `run20_ber_fine.json` | BER on a 1 dB grid through the waterfall, with raw error counts |
 
 ## Conventions shared by every experiment
 
@@ -92,16 +96,17 @@ live anywhere.
 
 ## Verification status
 
-All thirteen scripts were re-run from a clean clone inside this repository and
-their output compared value-by-value against the shipped JSON: **twelve files
+All seventeen scripts were re-run from a clean clone inside this repository and
+their output compared value-by-value against the shipped JSON: **fifteen files
 reproduce bit-identically**.
 
-The thirteenth, `run12_complexity.json`, holds two kinds of numbers in the same
-file. `analytic` is a closed-form operation count and reproduces exactly.
-`measured_ms` is a wall-clock measurement of that particular numpy build and
-cannot reproduce on other hardware — it is reported only to show the ordering
-of the four estimators, never to claim a speed-up. The manuscript quotes the
-`analytic` counts.
+Two files carry a wall-clock field that cannot reproduce on other hardware:
+`run12_complexity.json` holds `measured_ms` beside its closed-form `analytic`
+count, and `run17_implementable.json` records the seconds each SNR point took
+as `_sec`. In both files every algorithmic number reproduces exactly and only
+the timing differs; the manuscript quotes the `analytic` counts and never a
+wall clock. `run17`'s consistency check re-derives the four estimators of
+`run07` from the same seeds and prints the maximum deviation, which is zero.
 
 ## Citation
 

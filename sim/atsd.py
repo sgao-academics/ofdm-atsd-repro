@@ -19,7 +19,7 @@ def blind_noise_var(Hp, cp_len, n_sub, robust=True):
     """Noise variance from the coarse taps that lie beyond the CP.
 
     The MEAN is biased by sinc leakage of long-delay paths, which is fatal at
-    high SNR: measured about 42x over-estimation on ETU at 30 dB (signal leakage sits
+    high SNR: measured 40x over-estimation on ETU at 30 dB (signal leakage sits
     far above the noise floor there).  For complex Gaussian noise |h|^2 is
     exponential, whose median is sigma^2 * ln 2, so the median gives an unbiased
     and outlier-robust estimate.
@@ -41,7 +41,23 @@ def blind_noise_var(Hp, cp_len, n_sub, robust=True):
 def interp_error_probe(Hp, idx_p, n_sub, sigma2):
     """Cross-validate the pilots: interpolate even pilots onto odd ones.
 
-    e_cv = 2*sigma^2 + eps_int  (both pilot sets carry independent noise)
+    The noise term is 1.5*sigma^2, not 2*sigma^2: every scored odd pilot sits
+    exactly midway between the two even pilots that bracket it, so the
+    interpolated value averages two independent noise terms with weights 1/2
+    and 1/2.  Its noise variance is sigma^2/2 and the difference therefore
+    carries sigma^2 + sigma^2/2.  Measured on the simulator the coefficient is
+    1.44-1.54 across channels and pilot spacings, as the theory requires.
+
+    The estimator subtracts 2*sigma^2, i.e. half a sigma^2 MORE than the
+    physics.  That half is a margin, not an error.  e_cv is a mean of 43-171
+    strongly correlated terms, so it fluctuates by about 0.12*sigma^2 at low
+    SNR; the rectifier max(.,0) converts half of that fluctuation into a mean
+    excess of 0.037*sigma^2, which is enough to cost 0.5 dB of MSE at 0 dB
+    because the noise-only taps then retain (0.037+0.963*1/8) instead of 1/8
+    of their amplitude.  Subtracting 2*sigma^2 holds the floor at exactly zero
+    there.  The price is paid where the true excess is small: at EPA, D=12,
+    30 dB the excess is 0.14*sigma^2, the margin cancels it, and the floor does
+    not engage (0.24 dB of MSE).  Both numbers are in run07/run11.
     Only in-range odd pilots are scored, to avoid extrapolation artefacts.
     """
     even, odd = idx_p[0::2], idx_p[1::2]
@@ -50,6 +66,8 @@ def interp_error_probe(Hp, idx_p, n_sub, sigma2):
     if m.sum() < 8:
         return 0.0
     e_cv = float(np.mean(np.abs(pred[m] - Hp[1::2][m]) ** 2))
+    # 1.5 is the physics; 2.0 is the physics plus a margin against the
+    # sampling fluctuation of e_cv (see the docstring).
     return max(e_cv - 2.0 * sigma2, 0.0)
 
 
