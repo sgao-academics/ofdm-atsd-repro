@@ -110,6 +110,8 @@ live anywhere.
 | `run22b_cp_clean.py` | `run22b_cp_clean.json` | Estimator CP sensitivity with the channel FIR held fixed, so the arms see the same channel |
 | `run23_canonical_grid.py` | `run23_canonical_grid.json` | The textbook check: `N`-point IDFT truncated to CP samples vs pilot-domain truncation to `nu` taps, which is what identifies one tap as one sample |
 | `run24_cp_window.py` | `run24_cp_window.json` | Where the window belongs (sweep of `nu`), the pilot-spacing envelope, and the cost of a misreported CP |
+| `run25_reconstruction.py` | `run25_reconstruction.json` | The same weighted taps lifted to the band by three rules, which is what prices the piecewise-linear reconstruction: worth 0.16 and 0.50 dB on EPA and EVA at 30 dB, 7.2 dB on ETU, and a cost of 0.3--0.7 dB at 0 dB where the linear rule regularises |
+| `run27_four_row.py` | `run27_four_row.json` | Four estimators on one axis at identical settings, so the 4.25 dB gap to an LMMSE with the true profile and the 7.2 dB that an exact reconstruction returns are read as one accounting instead of two contradictory numbers |
 
 ## Conventions shared by every experiment
 
@@ -129,12 +131,12 @@ live anywhere.
 
 ## Verification status
 
-All twenty scripts were re-run from inside this repository and their output
+All twenty-two scripts were re-run from inside this repository and their output
 compared field-by-field against the shipped JSON:
 
 | file | result |
 |:--|:--|
-| 17 of 20 | every value identical |
+| 19 of 22 | every value identical |
 | `run12_complexity.json` | `analytic` identical; only `measured_ms` (wall clock) differs |
 | `run17_implementable.json` | identical except `_sec` (wall clock) and a few `LMMSE-est` entries that differ in the 14th–15th significant digit (<1e-13 relative, BLAS summation order) |
 | `run18_multiseed.json` | same as above: `_sec`-free, but the `LMMSE-est` means differ in the 13th digit |
